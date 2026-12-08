@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amigo Secreto</title>
+<meta name="description" content="Sorteo de amigo secreto por WhatsApp, sin correo y sin registrarse.">
+<meta name="theme-color" content="#17503c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+<style>
+  :root { --pino:#17503c; --pino2:#0f3a2b; --crema:#f7f0e4; --papel:#fffaf2; --tinta:#1e2a24; --gris:#6b756f;
+          --rojo:#c5392f; --oro:#d8a23a; --linea:#e6dccb; --wa:#25d366; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--tinta);
+         background:var(--pino2) radial-gradient(circle at 20% 10%,#1f6a4f 0,transparent 45%) fixed; min-height:100vh; }
+  body::before { content:""; position:fixed; inset:0; pointer-events:none; opacity:.5;
+    background-image:radial-gradient(#fff 1.2px,transparent 1.6px),radial-gradient(#fff 1px,transparent 1.4px);
+    background-size:90px 90px,140px 140px; background-position:0 0,45px 70px; }
+  main { position:relative; max-width:520px; margin:0 auto; padding:28px 16px 48px; }
+  header { text-align:center; color:#fff; margin-bottom:20px; }
+  header .regalo { font-size:52px; line-height:1; }
+  h1 { font:700 34px/1.1 Georgia,"Iowan Old Style",serif; margin:8px 0 4px; letter-spacing:-.5px; }
+  header p { margin:0; color:#cfe3d8; }
+  .tarjeta { background:var(--papel); border-radius:20px; padding:22px 20px; box-shadow:0 18px 40px rgba(0,0,0,.28);
+             border-top:6px solid var(--rojo); }
+  h2 { font:700 21px/1.2 Georgia,serif; margin:0 0 4px; }
+  .sub { color:var(--gris); margin:0 0 16px; font-size:14.5px; }
+  label { display:block; font-size:13px; font-weight:600; color:var(--gris); margin:12px 0 4px; }
+  input { width:100%; font:inherit; padding:11px 12px; border:1.5px solid var(--linea); border-radius:11px; background:#fff; color:inherit; min-width:0; }
+  input:focus { outline:none; border-color:var(--pino); box-shadow:0 0 0 3px rgba(23,80,60,.15); }
+  .dos { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .fila { display:grid; grid-template-columns:1fr 1.15fr 38px; gap:6px; margin-bottom:8px; }
+  .quitar { border:0; background:none; color:var(--gris); font-size:20px; cursor:pointer; border-radius:10px; }
+  .quitar:hover { background:#f0e6d6; color:var(--rojo); }
+  button, .boton { font:600 16px/1 inherit; font-family:inherit; cursor:pointer; border-radius:12px; border:0; padding:14px 16px;
+                   display:inline-flex; align-items:center; justify-content:center; gap:8px; text-decoration:none; }
+  .principal { width:100%; background:var(--rojo); color:#fff; box-shadow:0 4px 0 #8f251e; margin-top:14px; }
+  .principal:active { transform:translateY(2px); box-shadow:0 2px 0 #8f251e; }
+  .principal:disabled { opacity:.6; cursor:wait; }
+  .suave { background:#efe6d6; color:var(--tinta); padding:11px 14px; font-size:14.5px; }
+  .suave:hover { background:#e6dac5; }
+  .wa { background:var(--wa); color:#06361a; padding:10px 12px; font-size:14px; white-space:nowrap; }
+  .wa.listo { background:#e3efe6; color:var(--pino); }
+  .error { background:#fde9e6; color:#8f251e; border-radius:11px; padding:10px 12px; margin-top:12px; font-size:14.5px; }
+  .aviso { background:#fbf1d8; border-radius:11px; padding:10px 12px; font-size:13.5px; color:#5c4712; margin-top:14px; }
+  .qr { display:block; width:100%; max-width:260px; margin:6px auto 12px; background:#fff; padding:10px; border-radius:14px; border:1.5px solid var(--linea); image-rendering:pixelated; }
+  .acciones { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  ul.gente { list-style:none; margin:14px 0 0; padding:0; }
+  ul.gente li { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--linea); }
+  ul.gente .n { flex:1; min-width:0; }
+  ul.gente .n b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  ul.gente .n small { color:var(--gris); }
+  .datos { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px; }
+  .dato { background:#efe6d6; border-radius:999px; padding:5px 12px; font-size:13.5px; }
+  .resultado { text-align:center; padding:8px 0 4px; animation:sale .5s cubic-bezier(.2,1.4,.4,1); }
+  .resultado .te { color:var(--gris); margin:0; }
+  .resultado .nombre { font:700 40px/1.15 Georgia,serif; color:var(--rojo); margin:6px 0 10px; overflow-wrap:anywhere; }
+  .resultado .caja { font-size:64px; line-height:1; }
+  @keyframes sale { from { transform:scale(.6); opacity:0; } to { transform:none; opacity:1; } }
+  footer { text-align:center; color:#a9c7b8; font-size:12.5px; margin-top:18px; }
+  footer a { color:inherit; }
+  [hidden] { display:none !important; }
+  @media (prefers-reduced-motion:reduce) { .resultado { animation:none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="regalo">🎁</div>
+    <h1 id="titulo">Amigo Secreto</h1>
+    <p id="bajada">Sorteo por WhatsApp · sin correo ni registro</p>
+  </header>
+
+  <!-- Vista del organizador: armar el sorteo -->
+  <section class="tarjeta" id="vCrear" hidden>
+    <h2>Arma tu sorteo</h2>
+    <p class="sub">Anota a los participantes con su WhatsApp. Nadie, ni tú, ve los resultados de los demás.</p>
+    <label for="evento">Nombre del evento</label>
+    <input id="evento" maxlength="40" placeholder="Navidad de la oficina">
+    <div class="dos">
+      <div><label for="monto">Monto del regalo</label><input id="monto" maxlength="20" placeholder="$10.000"></div>
+      <div><label for="fecha">Fecha</label><input id="fecha" type="date"></div>
+    </div>
+    <label>Participantes</label>
+    <div id="filas"></div>
+    <button class="suave" id="agregar" type="button">＋ Agregar participante</button>
+    <div class="error" id="errCrear" hidden></div>
+    <button class="principal" id="sortear" type="button">🎲 Sortear</button>
+  </section>
+
+  <!-- Vista del organizador: sorteo listo -->
+  <section class="tarjeta" id="vListo" hidden>
+    <h2>¡Sorteo listo!</h2>
+    <p class="sub">Muestra el QR o manda el link a cada persona. Cada uno escribe su número y ve solo a quién le tocó.</p>
+    <canvas class="qr" id="qr" width="10" height="10"></canvas>
+    <div class="acciones">
+      <button class="suave" id="copiar" type="button">🔗 Copiar link</button>
+      <button class="suave" id="bajarQr" type="button">⬇️ Guardar QR</button>
+    </div>
+    <ul class="gente" id="lista"></ul>
+    <div class="aviso">Guarda este link: los resultados viven solo ahí. Si haces un sorteo nuevo, el anterior deja de valer y tendrás que reenviarlo.</div>
+    <div class="acciones" style="margin-top:14px">
+      <button class="suave" id="nuevo" type="button">Hacer un sorteo nuevo</button>
+    </div>
+  </section>
+
+  <!-- Vista del participante -->
+  <section class="tarjeta" id="vVer" hidden>
+    <div id="pedir">
+      <h2 id="verTitulo">¿Quién te tocó?</h2>
+      <div class="datos" id="verDatos"></div>
+      <label for="miFono">Tu número de WhatsApp</label>
+      <input id="miFono" type="tel" inputmode="tel" autocomplete="tel" placeholder="+56 9 1234 5678">
+      <div class="error" id="errVer" hidden></div>
+      <button class="principal" id="ver" type="button">Ver quién me tocó</button>
+    </div>
+    <div class="resultado" id="resultado" hidden>
+      <div class="caja">🎁</div>
+      <p class="te">Tu amigo secreto es</p>
+      <p class="nombre" id="tocado"></p>
+      <div class="datos" id="resDatos" style="justify-content:center"></div>
+      <p class="sub" style="margin-top:10px">Shhh… no se lo cuentes a nadie 🤫</p>
+      <button class="suave" id="ocultar" type="button">Ocultar</button>
+    </div>
+  </section>
+
+  <section class="tarjeta" id="vRoto" hidden>
+    <h2>Este link no funciona</h2>
+    <p class="sub">Parece que llegó cortado. Pídele a quien organizó que te lo mande de nuevo.</p>
+    <a class="boton suave" href="./">Crear mi propio sorteo</a>
+  </section>
+
+  <footer>Hecho con cariño · el sorteo ocurre en tu teléfono, no se guarda en ningún servidor ·
+    <a href="https://github.com/nicoayalageo/amigo-secreto">código</a></footer>
+</main>
+
+<script src="qrcode.js"></script>
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const A = window.Amigo;
+  const BASE = location.origin + location.pathname;
+  const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  const leer = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const mostrar = (id) => ['vCrear', 'vListo', 'vVer', 'vRoto'].forEach((v) => { $(v).hidden = v !== id; });
+  const error = (el, txt) => { el.textContent = txt || ''; el.hidden = !txt; };
+  const lindo = (f) => f.startsWith('569') && f.length === 11 ? `+56 9 ${f.slice(3, 7)} ${f.slice(7)}` : '+' + f;
+  function fechaLinda(f) {
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(f || '');
+    if (!m) return '';
+    return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  function pintarDatos(el, s) {
+    el.replaceChildren();
+    [[s.monto, '💰 '], [fechaLinda(s.fecha), '📅 ']].forEach(([v, ico]) => {
+      if (!v) return;
+      const d = document.createElement('span'); d.className = 'dato'; d.textContent = ico + v; el.append(d);
+    });
+  }
+
+  // ---------- Organizador: formulario ----------
+  function fila(p) {
+    const d = document.createElement('div'); d.className = 'fila';
+    const n = Object.assign(document.createElement('input'), { placeholder: 'Nombre', maxLength: 24, value: p?.nombre || '', autocomplete: 'off' });
+    const t = Object.assign(document.createElement('input'), { placeholder: '+56 9 1234 5678', type: 'tel', inputMode: 'tel', value: p?.telefono || '', autocomplete: 'off' });
+    n.setAttribute('aria-label', 'Nombre'); t.setAttribute('aria-label', 'WhatsApp');
+    const x = Object.assign(document.createElement('button'), { className: 'quitar', type: 'button', textContent: '×', title: 'Quitar' });
+    x.onclick = () => { d.remove(); if (!$('filas').children.length) fila(); borrador(); };
+    d.append(n, t, x); $('filas').append(d);
+    return n;
+  }
+  const gente = () => [...$('filas').children]
+    .map((d) => ({ nombre: d.children[0].value.trim(), telefono: d.children[1].value.trim() }))
+    .filter((p) => p.nombre || p.telefono);
+  const info = () => ({ evento: $('evento').value, monto: $('monto').value, fecha: $('fecha').value });
+  const borrador = () => guardar('as-borrador', { ...info(), gente: gente() });
+
+  function abrirCrear() {
+    const b = leer('as-borrador') || {};
+    $('evento').value = b.evento || ''; $('monto').value = b.monto || ''; $('fecha').value = b.fecha || '';
+    $('filas').replaceChildren();
+    const g = Array.isArray(b.gente) && b.gente.length ? b.gente : [];
+    g.forEach(fila); for (let i = g.length; i < 3; i++) fila();
+    error($('errCrear')); mostrar('vCrear');
+  }
+  $('vCrear').addEventListener('input', borrador);
+  $('agregar').onclick = () => fila().focus();
+  $('sortear').onclick = async () => {
+    const g = gente(), errs = A.validar(g);
+    if (errs.length) return error($('errCrear'), errs[0]);
+    error($('errCrear')); $('sortear').disabled = true;
+    try {
+      const datos = await A.crearSorteo(info(), g);
+      const sorteo = { datos, evento: info().evento.trim(), gente: g.map((p) => ({ nombre: p.nombre, fono: A.normalizarTelefono(p.telefono) })), enviados: [] };
+      guardar('as-sorteo', sorteo); abrirListo(sorteo);
+    } catch (e) { error($('errCrear'), e.message || 'No se pudo hacer el sorteo.'); }
+    $('sortear').disabled = false;
+  };
+
+  // ---------- Organizador: sorteo listo ----------
+  function dibujarQr(url) {
+    const c = $('qr');
+    try {
+      const q = qrcode(0, 'L'); q.addData(url, 'Byte'); q.make();
+      const n = q.getModuleCount(), m = 2, px = Math.max(4, Math.floor(1000 / (n + 2 * m)));
+      c.width = c.height = (n + 2 * m) * px;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+      for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect((k + m) * px, (r + m) * px, px, px);
+      c.hidden = false; $('bajarQr').hidden = false;
+    } catch { c.hidden = true; $('bajarQr').hidden = true; }
+  }
+  function abrirListo(s) {
+    const url = BASE + '#' + s.datos;
+    dibujarQr(url);
+    $('lista').replaceChildren();
+    s.gente.forEach((p, i) => {
+      const li = document.createElement('li'), n = document.createElement('div'); n.className = 'n';
+      const b = document.createElement('b'), sm = document.createElement('small');
+      b.textContent = p.nombre; sm.textContent = lindo(p.fono); n.append(b, sm);
+      const texto = `🎁 *${s.evento || 'Amigo Secreto'}*\nHola ${p.nombre}, ya se hizo el sorteo. Abre este link y escribe tu número de WhatsApp para ver quién te tocó:\n${url}`;
+      const a = Object.assign(document.createElement('a'), { className: 'boton wa', target: '_blank', rel: 'noopener',
+        href: `https://wa.me/${p.fono}?text=${encodeURIComponent(texto)}` });
+      const pintar = () => { const ok = s.enviados.includes(i); a.classList.toggle('listo', ok); a.textContent = ok ? '✓ Enviado' : 'Enviar WhatsApp'; };
+      a.onclick = () => { if (!s.enviados.includes(i)) { s.enviados.push(i); guardar('as-sorteo', s); } pintar(); };
+      pintar(); li.append(n, a); $('lista').append(li);
+    });
+    $('copiar').onclick = async () => {
+      try { await navigator.clipboard.writeText(url); $('copiar').textContent = '✓ Link copiado'; }
+      catch { prompt('Copia el link:', url); }
+      setTimeout(() => { $('copiar').textContent = '🔗 Copiar link'; }, 2000);
+    };
+    $('bajarQr').onclick = () => { Object.assign(document.createElement('a'), { href: $('qr').toDataURL('image/png'), download: 'amigo-secreto-qr.png' }).click(); };
+    let armado = false;
+    $('nuevo').textContent = 'Hacer un sorteo nuevo';
+    $('nuevo').onclick = () => {
+      if (!armado) { armado = true; $('nuevo').textContent = '¿Seguro? Toca de nuevo para borrar este'; setTimeout(() => { armado = false; $('nuevo').textContent = 'Hacer un sorteo nuevo'; }, 4000); return; }
+      try { localStorage.removeItem('as-sorteo'); } catch {}
+      abrirCrear();
+    };
+    mostrar('vListo');
+  }
+
+  // ---------- Participante ----------
+  function abrirVer(s) {
+    if (s.evento) { $('titulo').textContent = s.evento; document.title = s.evento + ' · Amigo Secreto'; }
+    $('bajada').textContent = 'Amigo secreto';
+    pintarDatos($('verDatos'), s); pintarDatos($('resDatos'), s);
+    $('pedir').hidden = false; $('resultado').hidden = true; error($('errVer'));
+    const ver = async () => {
+      const f = $('miFono').value;
+      if (!A.claveTelefono(f)) return error($('errVer'), 'Escribe tu número completo, ej. +56 9 1234 5678.');
+      $('ver').disabled = true; error($('errVer'));
+      let r = null;
+      try { r = await A.revelar(s, f); } catch {}
+      $('ver').disabled = false;
+      if (!r) return error($('errVer'), 'Ese número no está en este sorteo. Revisa que sea el mismo WhatsApp que le diste a quien organizó.');
+      $('tocado').textContent = r; $('pedir').hidden = true; $('resultado').hidden = false;
+    };
+    $('ver').onclick = ver;
+    $('miFono').onkeydown = (e) => { if (e.key === 'Enter') ver(); };
+    $('ocultar').onclick = () => { $('tocado').textContent = ''; $('miFono').value = ''; $('resultado').hidden = true; $('pedir').hidden = false; };
+    mostrar('vVer');
+  }
+
+  function iniciar() {
+    const h = location.hash.slice(1);
+    if (h) { const s = A.leerSorteo(h); return s ? abrirVer(s) : mostrar('vRoto'); }
+    if (!window.crypto || !crypto.subtle) { mostrar('vRoto'); $('vRoto').querySelector('h2').textContent = 'Abre esta página con https'; return; }
+    $('titulo').textContent = 'Amigo Secreto'; $('bajada').textContent = 'Sorteo por WhatsApp · sin correo ni registro';
+    const s = leer('as-sorteo');
+    if (s && s.datos && A.leerSorteo(s.datos) && Array.isArray(s.gente)) { s.enviados = s.enviados || []; return abrirListo(s); }
+    abrirCrear();
+  }
+  window.addEventListener('hashchange', iniciar);
+  iniciar();
+})();
+</script>
+</body>
+</html>
