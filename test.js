@@ -96,6 +96,30 @@ const qrcode = require('./qrcode.js');
   assert.equal(A.leerSorteo(Buffer.from('{"v":2}').toString('base64url')), null);
   assert.equal(A.leerSorteo('%%%'), null);
 
+  // Links personales: cortos, uno por persona, coherentes con el link general
+  const fam = [g('Ana María', '911112222'), g('Tata', '933334444'), g('Mamá', '933334444'), g('Ñandú José', '+54 9 11 2345 6789')];
+  const inf = { evento: 'Navidad 2026', monto: '$10.000', fecha: '2026-12-24' };
+  for (let r = 0; r < 200; r++) {
+    const todo = await A.crearTodo(inf, fam);
+    assert.equal(todo.personales.length, fam.length);
+    const para = new Set();
+    for (let i = 0; i < fam.length; i++) {
+      const x = A.leerPersonal(todo.personales[i]);
+      assert.equal(x.de, fam[i].nombre); assert.notEqual(x.para, x.de); para.add(x.para);
+      assert.deepEqual([x.evento, x.monto, x.fecha], ['Navidad 2026', '$10.000', '2026-12-24']);
+      assert.ok(todo.personales[i].length < 90, 'el link personal es corto');
+      assert.ok(!Buffer.from(todo.personales[i], 'base64url').toString('latin1').includes(x.para), 'el nombre no va a la vista');
+      if (r < 3) assert.ok((await A.revelar(A.leerSorteo(todo.datos), fam[i].telefono)).some((y) => y.de === x.de && y.para === x.para));
+    }
+    assert.equal(para.size, fam.length, 'todos reciben regalo');
+  }
+  const per = A.crearPersonal({ evento: '', monto: '', fecha: '' }, 'Ana', 'Beto');
+  assert.deepEqual(A.leerPersonal(per), { de: 'Ana', para: 'Beto', evento: '', monto: '', fecha: '' });
+  assert.equal(A.leerPersonal(per.slice(0, -2)), null, 'link personal cortado');
+  assert.equal(A.leerPersonal(per.slice(0, -1) + (per.endsWith('A') ? 'B' : 'A')), null, 'link personal alterado');
+  assert.equal(A.leerPersonal(txt), null); assert.equal(A.leerSorteo(per), null);
+  assert.equal(A.leerPersonal(''), null); assert.equal(A.leerPersonal('%%%'), null);
+
   // 30 personas caben en un QR; el máximo funciona por link
   const grupo = (n) => Array.from({ length: n }, (_, i) => g(`Participante número ${i + 1}`, `9${String(10000000 + i)}`));
   const ev = { evento: 'Un evento con nombre bien largo para probar', monto: '$20.000 máximo', fecha: '2026-12-24' };
@@ -106,5 +130,5 @@ const qrcode = require('./qrcode.js');
   assert.equal(sm.entradas.length, A.MAX);
   assert.equal((await A.revelar(sm, `9${10000000 + A.MAX - 1}`))[0].de, `Participante número ${A.MAX}`);
   assert.ok(A.validar(grupo(A.MAX + 1)).length, 'sobre el máximo se rechaza');
-  console.log(`OK · link de ${gente.length} personas: ${txt.length} caracteres · link de 30: ${url.length} caracteres, QR de ${qr.getModuleCount()} módulos`);
+  console.log(`OK · link personal: ${'https://nicoayalageo.github.io/amigo-secreto/#'.length + per.length}–${'https://nicoayalageo.github.io/amigo-secreto/#'.length + 89} caracteres · link de ${gente.length} personas: ${txt.length} caracteres · link de 30: ${url.length} caracteres, QR de ${qr.getModuleCount()} módulos`);
 })().catch((e) => { console.error("FALLÓ:", e); process.exit(1); });

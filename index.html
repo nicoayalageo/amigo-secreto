@@ -85,23 +85,30 @@
     <div id="filas"></div>
     <button class="suave" id="agregar" type="button">＋ Agregar participante</button>
     <div class="error" id="errCrear" hidden></div>
+    <div class="aviso" id="avisoRe" hidden>Ya hay un sorteo hecho. Si sorteas de nuevo cambian <b>todos</b> los resultados y tendrás que reenviar el mensaje a cada persona.</div>
     <button class="principal" id="sortear" type="button">🎲 Sortear</button>
+    <div class="acciones" style="margin-top:12px">
+      <button class="suave" id="volver" type="button" hidden>← Volver al sorteo actual</button>
+    </div>
   </section>
 
   <!-- Vista del organizador: sorteo listo -->
   <section class="tarjeta" id="vListo" hidden>
     <h2>¡Sorteo listo!</h2>
-    <p class="sub">Muestra el QR o manda el link a cada persona. Cada uno escribe su número y ve solo a quién le tocó. Si alguien no tiene WhatsApp, ponle el número de un familiar.</p>
+    <p class="sub">Toca <b>Enviar WhatsApp</b> en cada persona: le llega un link corto que es solo suyo y muestra a quién le tocó.</p>
+    <ul class="gente" id="lista" style="margin-bottom:16px"></ul>
+    <h2 style="font-size:17px">O un solo link para todos</h2>
+    <p class="sub">Muestra el QR o pega el link en el grupo. Cada uno escribe su número y ve solo su resultado.</p>
     <canvas class="qr" id="qr" width="10" height="10"></canvas>
     <div class="aviso" id="sinQr" hidden style="margin:0 0 12px">Son muchos participantes para un QR: usa el link o los botones de WhatsApp.</div>
     <div class="acciones">
       <button class="suave" id="copiar" type="button">🔗 Copiar link</button>
       <button class="suave" id="bajarQr" type="button">⬇️ Guardar QR</button>
     </div>
-    <ul class="gente" id="lista"></ul>
-    <div class="aviso">Guarda este link: los resultados viven solo ahí. Si haces un sorteo nuevo, el anterior deja de valer y tendrás que reenviarlo.</div>
+    <div class="aviso">Este sorteo queda guardado en este navegador. Si agregas a alguien hay que sortear de nuevo y reenviar los mensajes.</div>
     <div class="acciones" style="margin-top:14px">
-      <button class="suave" id="nuevo" type="button">Hacer un sorteo nuevo</button>
+      <button class="suave" id="editar" type="button">✏️ Agregar o cambiar participantes</button>
+      <button class="suave" id="nuevo" type="button">Empezar uno desde cero</button>
     </div>
   </section>
 
@@ -110,8 +117,11 @@
     <div id="pedir">
       <h2 id="verTitulo">¿Quién te tocó?</h2>
       <div class="datos" id="verDatos"></div>
-      <label for="miFono">Tu número de WhatsApp</label>
-      <input id="miFono" type="tel" inputmode="tel" autocomplete="tel" placeholder="+56 9 1234 5678">
+      <div id="porFono">
+        <label for="miFono">Tu número de WhatsApp</label>
+        <input id="miFono" type="tel" inputmode="tel" autocomplete="tel" placeholder="+56 9 1234 5678">
+      </div>
+      <p class="sub" id="hola" hidden style="margin:8px 0 0"></p>
       <div class="error" id="errVer" hidden></div>
       <button class="principal" id="ver" type="button">Ver quién me tocó</button>
     </div>
@@ -131,11 +141,12 @@
   </section>
 
   <footer>Hecho con cariño · el sorteo ocurre en tu teléfono, no se guarda en ningún servidor ·
+    <a href="./" id="propio" hidden>crea tu propio sorteo</a><span id="propioSep" hidden> · </span>
     <a href="https://github.com/nicoayalageo/amigo-secreto">código</a></footer>
 </main>
 
-<script src="qrcode.js?v=2"></script>
-<script src="core.js?v=2"></script>
+<script src="qrcode.js?v=3"></script>
+<script src="core.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -178,7 +189,12 @@
   const borrador = () => guardar('as-borrador', { ...info(), gente: gente() });
 
   function abrirCrear() {
-    const b = leer('as-borrador') || {};
+    const s = leer('as-sorteo'), hay = !!(s && Array.isArray(s.gente) && s.gente.length);
+    let b = leer('as-borrador') || {};
+    // Si el borrador se perdió, se rearma la lista desde el sorteo guardado.
+    if (hay && !(Array.isArray(b.gente) && b.gente.length)) b = { ...(s.info || { evento: s.evento }), gente: s.gente.map((p) => ({ nombre: p.nombre, telefono: '+' + p.fono })) };
+    $('avisoRe').hidden = $('volver').hidden = !hay;
+    $('sortear').textContent = hay ? '🎲 Sortear de nuevo' : '🎲 Sortear';
     $('evento').value = b.evento || ''; $('monto').value = b.monto || ''; $('fecha').value = b.fecha || '';
     $('filas').replaceChildren();
     const g = Array.isArray(b.gente) && b.gente.length ? b.gente : [];
@@ -187,17 +203,20 @@
   }
   $('vCrear').addEventListener('input', borrador);
   $('agregar').onclick = () => fila().focus();
+  $('volver').onclick = () => iniciar();
   $('sortear').onclick = async () => {
     const g = gente(), errs = A.validar(g);
     if (errs.length) return error($('errCrear'), errs[0]);
     error($('errCrear')); $('sortear').disabled = true;
     try {
-      const datos = await A.crearSorteo(info(), g);
-      const sorteo = { datos, evento: info().evento.trim(), gente: g.map((p) => ({ nombre: p.nombre, fono: A.normalizarTelefono(p.telefono) })), enviados: [] };
-      guardar('as-sorteo', sorteo); abrirListo(sorteo);
+      const previo = leer('as-sorteo'), todo = await A.crearTodo(info(), g);
+      const sorteo = { datos: todo.datos, personales: todo.personales, evento: info().evento.trim(), info: info(), ronda: ((previo && previo.ronda) || (previo ? 1 : 0)) + 1,
+        gente: g.map((p) => ({ nombre: p.nombre, fono: A.normalizarTelefono(p.telefono) })), enviados: [] };
+      guardar('as-sorteo', sorteo); abrirListo(sorteo); window.scrollTo(0, 0);
     } catch (e) { error($('errCrear'), e.message || 'No se pudo hacer el sorteo.'); }
     $('sortear').disabled = false;
   };
+  // El texto del botón se repone en abrirCrear.
 
   // ---------- Organizador: sorteo listo ----------
   function dibujarQr(url) {
@@ -219,7 +238,11 @@
       const li = document.createElement('li'), n = document.createElement('div'); n.className = 'n';
       const b = document.createElement('b'), sm = document.createElement('small');
       b.textContent = p.nombre; sm.textContent = lindo(p.fono); n.append(b, sm);
-      const texto = `🎁 *${s.evento || 'Amigo Secreto'}*\nHola ${p.nombre}, ya se hizo el sorteo. Abre este link y escribe tu número de WhatsApp para ver quién te tocó:\n${url}`;
+      const mio = s.personales && s.personales[i];
+      const otra = s.ronda > 1 ? ' Se sorteó de nuevo: este mensaje reemplaza al anterior.' : '';
+      const texto = mio
+        ? `🎁 *${s.evento || 'Amigo Secreto'}*\nHola ${p.nombre}, ya se hizo el sorteo.${otra} Toca este link para ver quién te tocó (es solo para ti, no lo reenvíes):\n${BASE}#${mio}`
+        : `🎁 *${s.evento || 'Amigo Secreto'}*\nHola ${p.nombre}, ya se hizo el sorteo. Abre este link y escribe tu número de WhatsApp para ver quién te tocó:\n${url}`;
       const a = Object.assign(document.createElement('a'), { className: 'boton wa', target: '_blank', rel: 'noopener',
         href: `https://wa.me/${p.fono}?text=${encodeURIComponent(texto)}` });
       const pintar = () => { const ok = s.enviados.includes(i); a.classList.toggle('listo', ok); a.textContent = ok ? '✓ Enviado' : 'Enviar WhatsApp'; };
@@ -233,27 +256,33 @@
     };
     $('bajarQr').onclick = () => { Object.assign(document.createElement('a'), { href: $('qr').toDataURL('image/png'), download: 'amigo-secreto-qr.png' }).click(); };
     let armado = false;
-    $('nuevo').textContent = 'Hacer un sorteo nuevo';
+    const CERO = 'Empezar uno desde cero';
+    $('nuevo').textContent = CERO;
     $('nuevo').onclick = () => {
-      if (!armado) { armado = true; $('nuevo').textContent = '¿Seguro? Toca de nuevo para borrar este'; setTimeout(() => { armado = false; $('nuevo').textContent = 'Hacer un sorteo nuevo'; }, 4000); return; }
-      try { localStorage.removeItem('as-sorteo'); } catch {}
-      abrirCrear();
+      if (!armado) { armado = true; $('nuevo').textContent = '¿Seguro? Toca de nuevo: se borra todo'; setTimeout(() => { armado = false; $('nuevo').textContent = CERO; }, 4000); return; }
+      try { localStorage.removeItem('as-sorteo'); localStorage.removeItem('as-borrador'); } catch {}
+      abrirCrear(); window.scrollTo(0, 0);
     };
+    $('editar').onclick = () => { abrirCrear(); window.scrollTo(0, 0); };
     mostrar('vListo');
   }
 
   // ---------- Participante ----------
-  function abrirVer(s) {
+  function abrirVer(s, yo) { // yo = resultado de un link personal; si no viene, se pide el número
+    $('propio').hidden = $('propioSep').hidden = false;
+    $('porFono').hidden = !!yo; $('hola').hidden = !yo;
+    $('verTitulo').textContent = yo ? `Hola ${yo.de} 👋` : '¿Quién te tocó?';
+    if (yo) $('hola').textContent = 'Este link es solo tuyo. Mira que nadie esté viendo tu pantalla y toca el botón.';
     if (s.evento) { $('titulo').textContent = s.evento; document.title = s.evento + ' · Amigo Secreto'; }
     $('bajada').textContent = 'Amigo secreto';
     pintarDatos($('verDatos'), s); pintarDatos($('resDatos'), s);
     $('pedir').hidden = false; $('resultado').hidden = true; error($('errVer'));
     const ver = async () => {
       const f = $('miFono').value;
-      if (!A.claveTelefono(f)) return error($('errVer'), 'Escribe tu número completo, ej. +56 9 1234 5678.');
+      if (!yo && !A.claveTelefono(f)) return error($('errVer'), 'Escribe tu número completo, ej. +56 9 1234 5678.');
       $('ver').disabled = true; error($('errVer'));
-      let r = [];
-      try { r = await A.revelar(s, f); } catch {}
+      let r = yo ? [yo] : [];
+      if (!yo) try { r = await A.revelar(s, f); } catch {}
       $('ver').disabled = false;
       if (!r.length) return error($('errVer'), 'Ese número no está en este sorteo. Revisa que sea el mismo WhatsApp que le diste a quien organizó.');
       const caja = $('tocados'); caja.replaceChildren();
@@ -273,7 +302,8 @@
 
   function iniciar() {
     const h = location.hash.slice(1);
-    if (h) { const s = A.leerSorteo(h); return s ? abrirVer(s) : mostrar('vRoto'); }
+    $('propio').hidden = $('propioSep').hidden = true;
+    if (h) { const yo = A.leerPersonal(h); if (yo) return abrirVer(yo, yo); const s = A.leerSorteo(h); return s ? abrirVer(s) : mostrar('vRoto'); }
     if (!window.crypto || !crypto.subtle) { mostrar('vRoto'); $('vRoto').querySelector('h2').textContent = 'Abre esta página con https'; return; }
     $('titulo').textContent = 'Amigo Secreto'; $('bajada').textContent = 'Sorteo por WhatsApp · sin correo ni registro';
     const s = leer('as-sorteo');

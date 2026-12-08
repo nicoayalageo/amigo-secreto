@@ -67,8 +67,41 @@
     return err;
   }
 
-  // Hace el sorteo y devuelve el texto que va después del # en el link.
-  async function crearSorteo(info, gente) {
+  // Link personal y corto: lleva solo el resultado de una persona, disimulado (no se lee a simple vista).
+  // Formato: versión 3 (1) · sal (4) · suma de control (1) · "de\npara\nevento\nmonto\nfecha" mezclado con la sal
+  function flujo(sal, n) {
+    let x = ((sal[0] << 24) | (sal[1] << 16) | (sal[2] << 8) | sal[3]) >>> 0 || 0x9e3779b9;
+    const o = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; o[i] = x & 255; }
+    return o;
+  }
+  function crearPersonal(info, de, para) {
+    const t = enc.encode([de, para, info.evento, info.monto, info.fecha].map((v) => String(v || '').trim().replace(/\s+/g, ' ')).join('\n'));
+    const sal = C.getRandomValues(new Uint8Array(4)), k = flujo(sal, t.length + 1), out = new Uint8Array(6 + t.length);
+    let suma = 0;
+    t.forEach((b, i) => { suma = (suma + b) & 255; out[6 + i] = b ^ k[i + 1]; });
+    out[0] = 3; out.set(sal, 1); out[5] = suma ^ k[0];
+    return b64(out);
+  }
+  // Devuelve { de, para, evento, monto, fecha } o null si el link está dañado.
+  function leerPersonal(txt) {
+    try {
+      const u = unb64(String(txt).trim());
+      if (u[0] !== 3 || u.length < 13) return null;
+      const n = u.length - 6, k = flujo(u.subarray(1, 5), n + 1), t = new Uint8Array(n);
+      let suma = 0;
+      for (let i = 0; i < n; i++) { t[i] = u[6 + i] ^ k[i + 1]; suma = (suma + t[i]) & 255; }
+      if (suma !== (u[5] ^ k[0])) return null;
+      const c = dec.decode(t).split('\n');
+      if (c.length !== 5 || !c[0] || !c[1]) return null;
+      return { de: c[0], para: c[1], evento: c[2], monto: c[3], fecha: c[4] };
+    } catch { return null; }
+  }
+
+  // Hace el sorteo y devuelve el texto que va después del # en el link general.
+  async function crearSorteo(info, gente) { return (await crearTodo(info, gente)).datos; }
+  // Lo mismo, más un link personal por participante (en el mismo orden de la lista).
+  async function crearTodo(info, gente) {
     const err = validar(gente);
     if (err.length) throw new Error(err[0]);
     const p = sortear(gente.length), sal = C.getRandomValues(new Uint8Array(12));
@@ -89,7 +122,8 @@
     out[0] = 2; out.set(sal, 1); out[13] = e.length;
     e.forEach((c, i) => out.set(c, 14 + i * ENTRADA));
     out.set(meta, 14 + e.length * ENTRADA);
-    return b64(out);
+    const personales = gente.map((g, i) => crearPersonal(info, g.nombre, gente[p[i]].nombre));
+    return { datos: b64(out), personales };
   }
 
   // Lee el link. Devuelve null si está dañado o incompleto.
@@ -121,6 +155,6 @@
     return res;
   }
 
-  const api = { normalizarTelefono, claveTelefono, sortear, validar, crearSorteo, leerSorteo, revelar, MIN, MAX };
+  const api = { normalizarTelefono, claveTelefono, sortear, validar, crearSorteo, crearTodo, crearPersonal, leerPersonal, leerSorteo, revelar, MIN, MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Amigo = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
