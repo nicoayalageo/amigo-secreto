@@ -91,8 +91,9 @@
   <!-- Vista del organizador: sorteo listo -->
   <section class="tarjeta" id="vListo" hidden>
     <h2>¡Sorteo listo!</h2>
-    <p class="sub">Muestra el QR o manda el link a cada persona. Cada uno escribe su número y ve solo a quién le tocó.</p>
+    <p class="sub">Muestra el QR o manda el link a cada persona. Cada uno escribe su número y ve solo a quién le tocó. Si alguien no tiene WhatsApp, ponle el número de un familiar.</p>
     <canvas class="qr" id="qr" width="10" height="10"></canvas>
+    <div class="aviso" id="sinQr" hidden style="margin:0 0 12px">Son muchos participantes para un QR: usa el link o los botones de WhatsApp.</div>
     <div class="acciones">
       <button class="suave" id="copiar" type="button">🔗 Copiar link</button>
       <button class="suave" id="bajarQr" type="button">⬇️ Guardar QR</button>
@@ -116,8 +117,7 @@
     </div>
     <div class="resultado" id="resultado" hidden>
       <div class="caja">🎁</div>
-      <p class="te">Tu amigo secreto es</p>
-      <p class="nombre" id="tocado"></p>
+      <div id="tocados"></div>
       <div class="datos" id="resDatos" style="justify-content:center"></div>
       <p class="sub" style="margin-top:10px">Shhh… no se lo cuentes a nadie 🤫</p>
       <button class="suave" id="ocultar" type="button">Ocultar</button>
@@ -208,8 +208,8 @@
       c.width = c.height = (n + 2 * m) * px;
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
       for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect((k + m) * px, (r + m) * px, px, px);
-      c.hidden = false; $('bajarQr').hidden = false;
-    } catch { c.hidden = true; $('bajarQr').hidden = true; }
+      c.hidden = false; $('bajarQr').hidden = false; $('sinQr').hidden = true;
+    } catch { c.hidden = true; $('bajarQr').hidden = true; $('sinQr').hidden = false; }
   }
   function abrirListo(s) {
     const url = BASE + '#' + s.datos;
@@ -252,15 +252,22 @@
       const f = $('miFono').value;
       if (!A.claveTelefono(f)) return error($('errVer'), 'Escribe tu número completo, ej. +56 9 1234 5678.');
       $('ver').disabled = true; error($('errVer'));
-      let r = null;
+      let r = [];
       try { r = await A.revelar(s, f); } catch {}
       $('ver').disabled = false;
-      if (!r) return error($('errVer'), 'Ese número no está en este sorteo. Revisa que sea el mismo WhatsApp que le diste a quien organizó.');
-      $('tocado').textContent = r; $('pedir').hidden = true; $('resultado').hidden = false;
+      if (!r.length) return error($('errVer'), 'Ese número no está en este sorteo. Revisa que sea el mismo WhatsApp que le diste a quien organizó.');
+      const caja = $('tocados'); caja.replaceChildren();
+      r.forEach((x) => {
+        const te = Object.assign(document.createElement('p'), { className: 'te' });
+        te.textContent = r.length > 1 ? `A ${x.de} le tocó` : (x.de ? `${x.de}, tu amigo secreto es` : 'Tu amigo secreto es');
+        const no = Object.assign(document.createElement('p'), { className: 'nombre', textContent: x.para });
+        caja.append(te, no);
+      });
+      $('pedir').hidden = true; $('resultado').hidden = false;
     };
     $('ver').onclick = ver;
     $('miFono').onkeydown = (e) => { if (e.key === 'Enter') ver(); };
-    $('ocultar').onclick = () => { $('tocado').textContent = ''; $('miFono').value = ''; $('resultado').hidden = true; $('pedir').hidden = false; };
+    $('ocultar').onclick = () => { $('tocados').replaceChildren(); $('miFono').value = ''; $('resultado').hidden = true; $('pedir').hidden = false; };
     mostrar('vVer');
   }
 

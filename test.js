@@ -28,7 +28,7 @@ const qrcode = require('./qrcode.js');
   const g = (nombre, telefono) => ({ nombre, telefono });
   assert.ok(A.validar([g('A', '912345671'), g('B', '912345672')]).length, 'mínimo 3');
   assert.ok(A.validar([g('A', '912345671'), g('a ', '912345672'), g('C', '912345673')]).length, 'nombre repetido');
-  assert.ok(A.validar([g('A', '912345671'), g('B', '+56912345671'), g('C', '912345673')]).length, 'teléfono repetido');
+  assert.equal(A.validar([g('A', '912345671'), g('B', '+56912345671'), g('C', '912345673')]).length, 0, 'se puede compartir teléfono');
   assert.ok(A.validar([g('A', '91234'), g('B', '912345672'), g('C', '912345673')]).length, 'teléfono corto');
   assert.ok(A.validar([g('', '912345671'), g('B', '912345672'), g('C', '912345673')]).length, 'sin nombre');
   assert.ok(A.validar([g('x'.repeat(25), '912345671'), g('B', '912345672'), g('C', '912345673')]).length, 'nombre largo');
@@ -46,19 +46,21 @@ const qrcode = require('./qrcode.js');
   assert.ok(s.entradas.every((c) => c.length === s.entradas[0].length), 'todas las entradas miden lo mismo');
   const tocados = [];
   for (const p of gente) {
-    const r = await A.revelar(s, p.telefono);
+    const rs = await A.revelar(s, p.telefono);
+    assert.equal(rs.length, 1); assert.equal(rs[0].de, p.nombre);
+    const r = rs[0].para;
     assert.ok(r && r !== p.nombre, `${p.nombre} recibe a otra persona`);
     assert.ok(gente.some((x) => x.nombre === r));
     tocados.push(r);
   }
   assert.equal(new Set(tocados).size, gente.length, 'cada persona es regalada una sola vez');
   // Distintas formas de escribir el mismo número dan el mismo resultado
-  assert.equal(await A.revelar(s, '11112222'), await A.revelar(s, '+56 9 1111 2222'));
-  assert.equal(await A.revelar(s, '56 9 3333-4444'), await A.revelar(s, '933334444'));
+  assert.deepEqual(await A.revelar(s, '11112222'), await A.revelar(s, '+56 9 1111 2222'));
+  assert.deepEqual(await A.revelar(s, '56 9 3333-4444'), await A.revelar(s, '933334444'));
   // Números ajenos o incompletos no revelan nada
-  assert.equal(await A.revelar(s, '912340000'), null);
-  assert.equal(await A.revelar(s, '123'), null);
-  assert.equal(await A.revelar(s, ''), null);
+  assert.deepEqual(await A.revelar(s, '912340000'), []);
+  assert.deepEqual(await A.revelar(s, '123'), []);
+  assert.deepEqual(await A.revelar(s, ''), []);
   // El link no contiene ningún nombre ni teléfono a la vista
   const crudo = Buffer.from(txt, 'base64url').toString('latin1');
   for (const p of gente) {
@@ -66,8 +68,26 @@ const qrcode = require('./qrcode.js');
     assert.ok(!crudo.includes(A.claveTelefono(p.telefono)));
   }
   // Un link alterado no revela nada
-  const roto = Buffer.from(txt, 'base64url'); for (let i = 14; i < 14 + 40 * gente.length; i += 40) roto[i] ^= 1;
-  assert.equal(await A.revelar(A.leerSorteo(roto.toString('base64url')), gente[0].telefono), null);
+  const roto = Buffer.from(txt, 'base64url'); for (let i = 14; i < 14 + 64 * gente.length; i += 64) roto[i] ^= 1;
+  assert.deepEqual(await A.revelar(A.leerSorteo(roto.toString('base64url')), gente[0].telefono), []);
+
+  // Número compartido (ej. el abuelo sin WhatsApp usa el de la mamá): se ven ambos resultados, con nombre
+  for (let r = 0; r < 20; r++) {
+    const fam = [g('Mamá', '+56 9 1111 2222'), g('Tata', '911112222'), g('Nico', '933334444'), g('Sofi', '955556666')];
+    const sf = A.leerSorteo(await A.crearSorteo({}, fam));
+    assert.equal(new Set(sf.entradas.map((c) => Buffer.from(c).toString('hex'))).size, 4);
+    const comp = await A.revelar(sf, '11112222');
+    assert.deepEqual(comp.map((x) => x.de).sort(), ['Mamá', 'Tata']);
+    assert.ok(comp.every((x) => x.para !== x.de && fam.some((f) => f.nombre === x.para)));
+    const solo = await A.revelar(sf, '933334444');
+    assert.deepEqual(solo.map((x) => x.de), ['Nico']);
+    const todos = [...comp, ...solo, ...(await A.revelar(sf, '955556666'))];
+    assert.equal(new Set(todos.map((x) => x.para)).size, 4, 'cada persona es regalada una sola vez');
+  }
+
+  // Los links del formato anterior siguen abriendo
+  const v1 = 'AXkFpYv7CQmZBO2wmAQmiVefy6DaDbCuyGrP_B7aHgdlb6ijyu3jia2VARqmsbRmXACndqqlqlb51jx_9SM0wUqxwlTeJzlNXYnMOO5gjoedhFe7CRgVErXAaoYqQLgIg7Io3or26RF-1wSjHdeNEeNvHgb-G9Sqy5BX63ShowrEJ_4DAwQzN3vcLsiv-QI3WQMr60wErKX4GW5MajxMBLNK8bdh1w0o3_rpNgPwWyJOYXZpZGFkIDIwMjYiLCIkMTAuMDAwIiwiMjAyNi0xMi0yNCJd';
+  assert.deepEqual(await A.revelar(A.leerSorteo(v1), '+56 9 1111 2222'), [{ de: '', para: 'Dani' }]);
 
   // Links dañados
   assert.equal(A.leerSorteo(''), null);
@@ -76,11 +96,15 @@ const qrcode = require('./qrcode.js');
   assert.equal(A.leerSorteo(Buffer.from('{"v":2}').toString('base64url')), null);
   assert.equal(A.leerSorteo('%%%'), null);
 
-  // Grupo máximo: el link completo cabe en un QR
-  const muchos = Array.from({ length: A.MAX }, (_, i) => g(`Participante número ${i + 1}`, `9${String(10000000 + i)}`));
-  const largo = await A.crearSorteo({ evento: 'Un evento con nombre bien largo para probar', monto: '$20.000 máximo', fecha: '2026-12-24' }, muchos);
-  const url = 'https://nicoayalageo.github.io/amigo-secreto/#' + largo;
+  // 30 personas caben en un QR; el máximo funciona por link
+  const grupo = (n) => Array.from({ length: n }, (_, i) => g(`Participante número ${i + 1}`, `9${String(10000000 + i)}`));
+  const ev = { evento: 'Un evento con nombre bien largo para probar', monto: '$20.000 máximo', fecha: '2026-12-24' };
+  const url = 'https://nicoayalageo.github.io/amigo-secreto/#' + await A.crearSorteo(ev, grupo(30));
   const qr = qrcode(0, 'L'); qr.addData(url, 'Byte'); qr.make();
   assert.ok(qr.getModuleCount() > 0);
-  console.log(`OK · link de ${gente.length} personas: ${txt.length} caracteres · link de ${A.MAX}: ${url.length} caracteres, QR de ${qr.getModuleCount()} módulos`);
+  const sm = A.leerSorteo(await A.crearSorteo(ev, grupo(A.MAX)));
+  assert.equal(sm.entradas.length, A.MAX);
+  assert.equal((await A.revelar(sm, `9${10000000 + A.MAX - 1}`))[0].de, `Participante número ${A.MAX}`);
+  assert.ok(A.validar(grupo(A.MAX + 1)).length, 'sobre el máximo se rechaza');
+  console.log(`OK · link de ${gente.length} personas: ${txt.length} caracteres · link de 30: ${url.length} caracteres, QR de ${qr.getModuleCount()} módulos`);
 })().catch((e) => { console.error("FALLÓ:", e); process.exit(1); });
